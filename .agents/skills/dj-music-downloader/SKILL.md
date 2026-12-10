@@ -45,19 +45,25 @@ user clearly when any of these apply:
    specified (suggest `~/Music/<Playlist Name>`, or an external drive if system
    free space is tight).
 2. **Track numbering (`--index`):** Ask whether to prefix filenames (`001. Artist - Title.mp3`), especially when a playlist contains multiple mixes/versions of the same track or ordering matters.
-3. **`.wav` files found during `audit`:** Always run read-only `audit` first. If
-   `.wav` files exist, ask the user before converting:
+3. **`.wav` files found during `audit` or Rekordbox imports:** Always run read-only `audit` first. Because `.wav` containers do not carry Rekordbox-readable ID3v2.3 tags or embedded cover artwork, ask the user before converting:
+   * Convert to tagged lossless `.aiff` (`pcm_s16be`/`pcm_s24be`) with full ID3v2.3 tags + `APIC` cover art (recommended for DJ/CDJ quality while preserving metadata & artwork)
    * Convert to tagged 320 kbps `.mp3` and back up originals in `_original_wav/` (`--convert-wav`)
    * Convert to `.mp3` and delete the original `.wav` files to save space (`--convert-wav --delete-wav`)
-   * Leave `.wav` files untouched
+   * Leave `.wav` files untouched (note: if importing `.wav` into Rekordbox, fetch cover art + metadata via `fetch_deezer_meta` / `fetch_itunes_meta` and populate `master.db` + `share/PIONEER/Artwork` directly so tracks aren't blank)
 4. **Broken extensions & metadata repairs:** Report exact issues found by `audit`
    before running `--fix-ext` or re-tagging existing files.
 5. **Private links, >100-track Spotify embeds, or `DURATION MISMATCH`:** Stop and
    ask the user to share/paste missing tracks or confirm a specific candidate URL
    rather than guessing or passing `--allow-duration-mismatch` silently.
-6. **External libraries & USBs:** Never modify DJ/player databases (`master.db`,
-   etc.) while the app is open, never overwrite a USB's `PIONEER` folder, and
-   warn before duplicating large libraries on capacity-limited drives.
+6. **External libraries, metadata enrichment & USBs:**
+   * **Close Rekordbox first** before modifying `master.db` (and always create a timestamped backup of `master.db` first).
+   * Never overwrite a USB's `PIONEER` folder (`Lexar (D:)`) and warn before duplicating large libraries on capacity-limited drives.
+   * **Enrich Rekordbox tracks completely:** When importing `.wav`, `.aiff`, or `.mp3` tracks via `pyrekordbox`, do not stop at `add_content()` alone (which can leave `Album`, `Genre`, `ReleaseYear`, and `ImagePath` blank in `master.db`):
+     * Fetch/verify metadata & square cover art (`fetch_deezer_meta` / `fetch_itunes_meta` / `prepare_cover_art` in `scripts/dj_dl.py`, or original/single/SoundCloud/Bandcamp art for bootlegs/edits).
+     * For `.wav` files the user wants enriched without losing lossless audio, prefer converting to lossless `.aiff` (preserving 16/24-bit PCM via `ffmpeg` + embedding ID3v2.3 `TIT2`/`TPE1`/`TALB`/`TCON`/`TDRC`/`APIC` via `mutagen.aiff.AIFF`) **or** write `artwork.jpg`, `artwork_m.jpg` (`240x240`), and `artwork_s.jpg` (`80x80`) into Rekordbox's `share/PIONEER/Artwork/<3-hex>/<uuid>/` and set `ImagePath`, `AlbumID`, `GenreID`, and `ReleaseYear` in `master.db`.
+     * For `.mp3`/`.aiff` files that already have ID3 tags, populate `AlbumID`, `GenreID`, `ReleaseYear`, and `ImagePath` in `master.db` (or remind the user to run **Track → Reload Tag** in Rekordbox).
+     * **Bump playlist `updated_at`:** Whenever adding tracks to a playlist via `pyrekordbox`, update `playlist.updated_at` (and any parent folder `updated_at`) to current UTC time before `db.commit()`; otherwise Sync Manager compares old timestamps against `playlists3.sync` and skips exporting the new tracks.
+     * **After Sync Manager finishes:** Remind the user to uncheck `Synchronize playlists with a device` (keeping `AutomaticSync="0"` on `D:\PIONEER\rekordbox\playlists3.sync` / `playlists3Plus.sync`) so opening Rekordbox without `E:` never auto-purges `D:`.
 
 ---
 
